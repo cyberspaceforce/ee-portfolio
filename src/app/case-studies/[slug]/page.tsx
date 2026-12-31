@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CircuitSection, Cta, PageHead } from '@/components/blocks';
-import { DiagramFigure } from '@/components/Diagram';
+import { DiagramExplorer } from '@/components/DiagramExplorer';
 import { Icon } from '@/components/Icon';
 import { getProject, getProjects, getServices } from '@/lib/content';
 
@@ -59,7 +59,7 @@ export default async function CaseStudyPage({ params }: PageProps<'/case-studies
           ))}
         </div>
         <div className="big-figure" style={{ marginTop: 40, marginBottom: 100 }}>
-          <DiagramFigure diagram={p.diagram} id={`${p.slug}-main`} />
+          <DiagramExplorer diagram={p.diagram} id={`${p.slug}-main`} />
         </div>
       </section>
 

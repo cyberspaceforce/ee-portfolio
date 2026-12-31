@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Roboto_Condensed } from 'next/font/google';
 import { LiveObserver } from '@/components/LiveObserver';
+import { PaletteSwitcher } from '@/components/palette/PaletteSwitcher';
+import { PALETTE_BOOT_SCRIPT } from '@/components/palette/palettes';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { site } from '@/content/site';
@@ -36,7 +38,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={condensed.variable}>
+    <html lang="en" className={condensed.variable} suppressHydrationWarning>
+      <head>
+        {/* applies a palette saved with the palette tool before first paint */}
+        <script dangerouslySetInnerHTML={{ __html: PALETTE_BOOT_SCRIPT }} />
+      </head>
       <body>
         <a href="#main" className="skip-link">
           Skip to content
@@ -45,6 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <main id="main">{children}</main>
         <SiteFooter />
         <LiveObserver />
+        <PaletteSwitcher />
       </body>
     </html>
   );

@@ -23,14 +23,34 @@ function route(a: DiagramNode, b: DiagramNode): { d: string; mid: Point; end: Po
   return { d: `M${acx} ${sy} V${my} H${bcx} V${ey}`, mid: { x: (acx + bcx) / 2, y: my }, end: { x: bcx, y: ey } };
 }
 
-export function Diagram({ diagram, id }: { diagram: DiagramData; id: string }) {
+type Interactive = {
+  /** The block being explored: it and its connections light up, the rest dims. */
+  active?: string | null;
+  onPick?: (id: string | null, how: 'hover' | 'select') => void;
+};
+
+export function Diagram({ diagram, id, active = null, onPick }: { diagram: DiagramData; id: string } & Interactive) {
   const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
   const marker = `arrow-${id}`;
+  const linked = new Set<string>();
+  if (active) {
+    linked.add(active);
+    diagram.edges.forEach((e) => {
+      if (e.from === active) linked.add(e.to);
+      if (e.to === active) linked.add(e.from);
+    });
+  }
+  const state = (on: boolean) => (active ? (on ? ' is-hot' : ' is-dim') : '');
   return (
-    <svg viewBox="0 0 600 300" role="img" aria-label={`${diagram.title}. ${diagram.caption}`}>
+    <svg
+      viewBox="0 0 600 300"
+      role={onPick ? 'group' : 'img'}
+      aria-label={`${diagram.title}. ${diagram.caption}`}
+      onMouseLeave={onPick ? () => onPick(null, 'hover') : undefined}
+    >
       <defs>
         <marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0 10 5 0 10z" fill="#2b3d55" />
+          <path d="M0 0 10 5 0 10z" style={{ fill: 'var(--dg-stroke)' }} />
         </marker>
       </defs>
       {diagram.edges.map((e, i) => {
@@ -39,7 +59,7 @@ export function Diagram({ diagram, id }: { diagram: DiagramData; id: string }) {
         if (!a || !b) return null;
         const r = route(a, b);
         return (
-          <g key={i}>
+          <g key={i} className={`dg-link${state(e.from === active || e.to === active)}`}>
             <path className={`dg-edge${e.dashed ? ' dg-edge--dashed' : ''}`} d={r.d} markerEnd={`url(#${marker})`} />
             {e.label ? (
               <>
@@ -59,7 +79,27 @@ export function Diagram({ diagram, id }: { diagram: DiagramData; id: string }) {
         );
       })}
       {diagram.nodes.map((n) => (
-        <g key={n.id} className={`dg-node${n.accent ? ' dg-node--accent' : ''}`}>
+        <g
+          key={n.id}
+          className={`dg-node${n.accent ? ' dg-node--accent' : ''}${state(linked.has(n.id))}${active === n.id ? ' is-current' : ''}`}
+          {...(onPick
+            ? {
+                tabIndex: 0,
+                role: 'button',
+                'aria-label': `${n.label}${n.sub ? `, ${n.sub}` : ''}`,
+                'aria-pressed': active === n.id,
+                onMouseEnter: () => onPick(n.id, 'hover'),
+                onFocus: () => onPick(n.id, 'hover'),
+                onClick: () => onPick(n.id, 'select'),
+                onKeyDown: (ev: React.KeyboardEvent) => {
+                  if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault();
+                    onPick(n.id, 'select');
+                  }
+                },
+              }
+            : {})}
+        >
           <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="2" />
           <text x={n.x + n.w / 2} y={n.y + n.h / 2 + (n.sub ? -2 : 4)} textAnchor="middle">
             {n.label}

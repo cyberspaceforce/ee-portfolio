@@ -7,6 +7,8 @@ export type DiagramNode = {
   w: number;
   h: number;
   accent?: boolean;
+  /** Short explanation shown when a visitor points at the block. */
+  note?: string;
 };
 
 export type DiagramEdge = {

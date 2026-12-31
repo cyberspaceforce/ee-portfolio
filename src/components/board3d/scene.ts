@@ -91,6 +91,7 @@ const rot = (x: number, z: number, deg: number): [number, number] => {
   return [x * c + z * s, -x * s + z * c];
 };
 const PX = (x: number, z: number): [number, number] => [(x + BW / 2) * S, (z + BD / 2) * S];
+const WHITE = new THREE.Color(0xffffff);
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -181,7 +182,8 @@ export async function mountBoard(view: HTMLElement, hoverCard: HTMLElement, cb: 
   }
   const byId = (id: string) => partObjs.find((q) => q.id === id)!;
 
-  const tex = boardTextures(partObjs, renderer, signature);
+  const boardTex = boardTextures(partObjs, renderer, signature);
+  const tex = boardTex.textures;
   Object.values(tex).forEach(track);
   const board = makeBoard(tex);
   boardGroup.add(board);
@@ -192,8 +194,9 @@ export async function mountBoard(view: HTMLElement, hoverCard: HTMLElement, cb: 
 
   /* LEDs and signal pulses */
   const glowTex = track(glowTexture());
-  const glow = (color: number, size: number) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+  // additive light washes every colour towards cyan on the blue board, so trace pulses blend normally to keep the palette colour
+  const glow = (color: number, size: number, additive = true) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, opacity: 0 }));
     s.scale.setScalar(size);
     return s;
   };
@@ -215,7 +218,7 @@ export async function mountBoard(view: HTMLElement, hoverCard: HTMLElement, cb: 
       len += l;
     }
     const core = new THREE.Mesh(pulseGeo, pulseMat);
-    const halo = glow(0x2aa8ff, 2.8);
+    const halo = glow(0x2aa8ff, 3.2, false);
     core.add(halo);
     boardGroup.add(core);
     return { pts, seg, len, core, halo, off: (i * 0.37) % 1, speed: 16 + (i % 4) * 3 };
@@ -235,6 +238,43 @@ export async function mountBoard(view: HTMLElement, hoverCard: HTMLElement, cb: 
   leaderGeo.setAttribute('position', new THREE.BufferAttribute(leaderPos, 3));
   const leaders = new THREE.LineSegments(leaderGeo, new THREE.LineBasicMaterial({ color: 0x0a65ff, transparent: true, opacity: 0 }));
   boardGroup.add(leaders);
+
+  /* glow colours follow the site palette (--blue / --blue-bright), live while the palette tool is used */
+  const statusLed = leds.find(({ p }) => p.id === 'D1');
+  let lastMask = '';
+  const applyTheme = () => {
+    const css = getComputedStyle(document.documentElement);
+    const read = (name: string, fallback: string) => {
+      const c = new THREE.Color();
+      try {
+        c.setStyle(css.getPropertyValue(name).trim() || fallback);
+      } catch {
+        c.setStyle(fallback);
+      }
+      return c;
+    };
+    const accent = read('--blue', '#0a65ff');
+    const bright = read('--blue-bright', '#21a7ff');
+    pulseMat.color.copy(bright).lerp(WHITE, 0.4);
+    pulses.forEach((p) => p.halo.material.color.copy(bright));
+    leaders.material.color.copy(accent);
+    rim.color.copy(bright).lerp(WHITE, 0.35);
+    partObjs.forEach((p) => {
+      if (!p.led) p.meshes.forEach((m) => m.material.emissive.copy(accent));
+    });
+    const mask = maskFromAccent(accent);
+    if (mask.base !== lastMask) {
+      lastMask = mask.base;
+      boardTex.repaint(mask);
+    }
+    if (statusLed) {
+      statusLed.p.led = bright.getHex();
+      statusLed.s.material.color.copy(bright);
+    }
+  };
+  applyTheme();
+  const themeWatch = new MutationObserver(applyTheme);
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
 
   const canvas = renderer.domElement;
   view.appendChild(canvas);
@@ -491,6 +531,7 @@ export async function mountBoard(view: HTMLElement, hoverCard: HTMLElement, cb: 
       renderer.setAnimationLoop(null);
       ro.disconnect();
       io.disconnect();
+      themeWatch.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
@@ -580,102 +621,105 @@ function boardTextures(parts: PartObj[], renderer: THREE.WebGLRenderer, signatur
   const [cCol, g] = mk();
   const [cBump, b] = mk();
   const [cOrm, o] = mk();
-  g.fillStyle = '#0b2642';
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = '#0e2d4d';
-  g.fillRect(2 * S, 2 * S, W - 4 * S, H - 4 * S);
-  b.fillStyle = '#000';
-  b.fillRect(0, 0, W, H);
-  o.fillStyle = 'rgb(0,105,0)'; // G = roughness, B = metalness
-  o.fillRect(0, 0, W, H);
+  const draw = (mask: MaskColors) => {
+    g.fillStyle = mask.base;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = mask.pour;
+    g.fillRect(2 * S, 2 * S, W - 4 * S, H - 4 * S);
+    b.fillStyle = '#000';
+    b.fillRect(0, 0, W, H);
+    o.fillStyle = 'rgb(0,105,0)'; // G = roughness, B = metalness
+    o.fillRect(0, 0, W, H);
 
-  const pathOf = (ctx: CanvasRenderingContext2D, pts: [number, number][]) => {
-    ctx.beginPath();
-    pts.forEach(([x, z], i) => {
+    const pathOf = (ctx: CanvasRenderingContext2D, pts: [number, number][]) => {
+      ctx.beginPath();
+      pts.forEach(([x, z], i) => {
+        const [px, pz] = PX(x, z);
+        if (i) ctx.lineTo(px, pz);
+        else ctx.moveTo(px, pz);
+      });
+    };
+    for (const ctx of [g, b]) {
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 0.42 * S;
+    }
+    TRACES.forEach((t) => {
+      g.strokeStyle = mask.trace;
+      pathOf(g, t);
+      g.stroke();
+      b.strokeStyle = '#7a7a7a';
+      pathOf(b, t);
+      b.stroke();
+    });
+    const pad = (x: number, z: number, w: number, d: number) => {
+      const [px, pz] = PX(x - w / 2, z - d / 2);
+      g.fillStyle = '#d6ad55';
+      g.fillRect(px, pz, w * S, d * S);
+      b.fillStyle = '#fff';
+      b.fillRect(px, pz, w * S, d * S);
+      o.fillStyle = 'rgb(0,70,255)';
+      o.fillRect(px, pz, w * S, d * S);
+    };
+    const disc = (ctx: CanvasRenderingContext2D, fill: string, x: number, z: number, r: number) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(x, z, r * S, 0, 7);
+      ctx.fill();
+    };
+    const ring = (x: number, z: number, r1: number, r2: number) => {
       const [px, pz] = PX(x, z);
-      if (i) ctx.lineTo(px, pz);
-      else ctx.moveTo(px, pz);
+      disc(g, '#d6ad55', px, pz, r1);
+      disc(o, 'rgb(0,70,255)', px, pz, r1);
+      disc(b, '#fff', px, pz, r1);
+      disc(g, '#06101b', px, pz, r2);
+      disc(b, '#000', px, pz, r2);
+    };
+    parts.forEach((p) => {
+      const swap = Math.abs(p.r) === 90;
+      (PADS[p.m] ?? []).forEach(([x, z, w, d]) => {
+        const [rx, rz] = rot(x, z, p.r);
+        pad(p.x + rx, p.z + rz, swap ? d : w, swap ? w : d);
+      });
+      (RINGS[p.m] ?? []).forEach(([x, z]) => {
+        const [rx, rz] = rot(x, z, p.r);
+        ring(p.x + rx, p.z + rz, 0.85, 0.5);
+      });
     });
-  };
-  for (const ctx of [g, b]) {
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 0.42 * S;
-  }
-  TRACES.forEach((t) => {
-    g.strokeStyle = '#1f5a91';
-    pathOf(g, t);
-    g.stroke();
-    b.strokeStyle = '#7a7a7a';
-    pathOf(b, t);
-    b.stroke();
-  });
-  const pad = (x: number, z: number, w: number, d: number) => {
-    const [px, pz] = PX(x - w / 2, z - d / 2);
-    g.fillStyle = '#d6ad55';
-    g.fillRect(px, pz, w * S, d * S);
-    b.fillStyle = '#fff';
-    b.fillRect(px, pz, w * S, d * S);
-    o.fillStyle = 'rgb(0,70,255)';
-    o.fillRect(px, pz, w * S, d * S);
-  };
-  const disc = (ctx: CanvasRenderingContext2D, fill: string, x: number, z: number, r: number) => {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(x, z, r * S, 0, 7);
-    ctx.fill();
-  };
-  const ring = (x: number, z: number, r1: number, r2: number) => {
-    const [px, pz] = PX(x, z);
-    disc(g, '#d6ad55', px, pz, r1);
-    disc(o, 'rgb(0,70,255)', px, pz, r1);
-    disc(b, '#fff', px, pz, r1);
-    disc(g, '#06101b', px, pz, r2);
-    disc(b, '#000', px, pz, r2);
-  };
-  parts.forEach((p) => {
-    const swap = Math.abs(p.r) === 90;
-    (PADS[p.m] ?? []).forEach(([x, z, w, d]) => {
-      const [rx, rz] = rot(x, z, p.r);
-      pad(p.x + rx, p.z + rz, swap ? d : w, swap ? w : d);
+    TRACES.forEach((t) => {
+      const [x, z] = t[t.length - 1];
+      ring(x, z, 0.45, 0.2);
     });
-    (RINGS[p.m] ?? []).forEach(([x, z]) => {
-      const [rx, rz] = rot(x, z, p.r);
-      ring(p.x + rx, p.z + rz, 0.85, 0.5);
-    });
-  });
-  TRACES.forEach((t) => {
-    const [x, z] = t[t.length - 1];
-    ring(x, z, 0.45, 0.2);
-  });
-  [[-30.5, -21.5], [30.5, -21.5], [-30.5, 21.5], [30.5, 21.5]].forEach(([x, z]) => ring(x, z, 2.4, 1.6));
+    [[-30.5, -21.5], [30.5, -21.5], [-30.5, 21.5], [30.5, 21.5]].forEach(([x, z]) => ring(x, z, 2.4, 1.6));
 
-  // silkscreen
-  g.strokeStyle = '#eef2f6';
-  g.fillStyle = '#eef2f6';
-  g.lineWidth = 0.15 * S;
-  const mono = (size: number) => `600 ${size * S}px ui-monospace, Consolas, monospace`;
-  parts.forEach(({ m, id, box }) => {
-    if (m === 'usb') return;
-    const [x1, z1] = PX(box.min.x - 0.35, box.min.z - 0.35);
-    const [x2, z2] = PX(box.max.x + 0.35, box.max.z + 0.35);
-    if (m !== 'cap' && m !== 'res') g.strokeRect(x1, z1, x2 - x1, z2 - z1);
-    g.font = mono(['cap', 'res', 'led', 'ind'].includes(m) ? 0.95 : 1.25);
-    g.fillText(id, x1, z1 - 0.25 * S);
-  });
-  const text = (txt: string, x: number, z: number) => {
-    const [px, pz] = PX(x, z);
-    g.fillText(txt, px, pz);
+    // silkscreen
+    g.strokeStyle = '#eef2f6';
+    g.fillStyle = '#eef2f6';
+    g.lineWidth = 0.15 * S;
+    const mono = (size: number) => `600 ${size * S}px ui-monospace, Consolas, monospace`;
+    parts.forEach(({ m, id, box }) => {
+      if (m === 'usb') return;
+      const [x1, z1] = PX(box.min.x - 0.35, box.min.z - 0.35);
+      const [x2, z2] = PX(box.max.x + 0.35, box.max.z + 0.35);
+      if (m !== 'cap' && m !== 'res') g.strokeRect(x1, z1, x2 - x1, z2 - z1);
+      g.font = mono(['cap', 'res', 'led', 'ind'].includes(m) ? 0.95 : 1.25);
+      g.fillText(id, x1, z1 - 0.25 * S);
+    });
+    const text = (txt: string, x: number, z: number) => {
+      const [px, pz] = PX(x, z);
+      g.fillText(txt, px, pz);
+    };
+    g.font = mono(0.95);
+    for (let k = 0; k < 10; k++) text(String(k), -14 + 2.54 * k - 0.3, -23.3);
+    for (let k = 0; k < 8; k++) text(k < 6 ? `A${k}` : k === 6 ? '5V' : 'G', -6 + 2.54 * k - 0.6, 24.2);
+    g.font = `800 ${2.4 * S}px 'Arial Narrow', 'Roboto Condensed', Arial, sans-serif`;
+    text('MB-1', 14, 18.6);
+    g.font = mono(1.05);
+    text(`${signature.toUpperCase()} · REV A`, 14.1, 20.6);
+    text('PWR', -33, -14.6);
+    text('STATUS', -21, 20.6);
   };
-  g.font = mono(0.95);
-  for (let k = 0; k < 10; k++) text(String(k), -14 + 2.54 * k - 0.3, -23.3);
-  for (let k = 0; k < 8; k++) text(k < 6 ? `A${k}` : k === 6 ? '5V' : 'G', -6 + 2.54 * k - 0.6, 24.2);
-  g.font = `800 ${2.4 * S}px 'Arial Narrow', 'Roboto Condensed', Arial, sans-serif`;
-  text('MB-1', 14, 18.6);
-  g.font = mono(1.05);
-  text(`${signature.toUpperCase()} · REV A`, 14.1, 20.6);
-  text('PWR', -33, -14.6);
-  text('STATUS', -21, 20.6);
+  draw(maskFromAccent(new THREE.Color('#0a65ff')));
 
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(c);
@@ -685,7 +729,28 @@ function boardTextures(parts: PartObj[], renderer: THREE.WebGLRenderer, signatur
     t.offset.set(0.5, 0.5);
     return t;
   };
-  return { map: tex(cCol, true), bump: tex(cBump, false), orm: tex(cOrm, false) };
+  const textures = { map: tex(cCol, true), bump: tex(cBump, false), orm: tex(cOrm, false) };
+  return {
+    textures,
+    /** Repaint the solder mask and copper in new colours (only the colour layer changes). */
+    repaint: (mask: MaskColors) => {
+      draw(mask);
+      textures.map.needsUpdate = true;
+    },
+  };
+}
+
+type MaskColors = { base: string; pour: string; trace: string };
+
+/**
+ * Solder mask colours derived from the palette accent: same hue, with the depth of a real board.
+ * The default accent gives the original navy board.
+ */
+function maskFromAccent(accent: THREE.Color): MaskColors {
+  if (accent.getHexString(THREE.SRGBColorSpace) === '0a65ff') return { base: '#0b2642', pour: '#0e2d4d', trace: '#1f5a91' };
+  const { h } = accent.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  const hsl = (s: number, l: number) => `#${new THREE.Color().setHSL(h, s, l, THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace)}`;
+  return { base: hsl(0.71, 0.15), pour: hsl(0.69, 0.18), trace: hsl(0.65, 0.345) };
 }
 
 function makeBoard(t: { map: THREE.Texture; bump: THREE.Texture; orm: THREE.Texture }) {
