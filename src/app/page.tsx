@@ -8,6 +8,7 @@ import {
   ServiceCard,
   Testimonials,
 } from '@/components/blocks';
+import { Board3D } from '@/components/Board3D';
 import { HeroArt } from '@/components/HeroArt';
 import { Icon } from '@/components/Icon';
 import { Trace } from '@/components/Trace';
@@ -58,20 +59,7 @@ export default async function Home() {
         </div>
 
         <div className="scope">
-          <div className="scope-head">
-            <span className="status">
-              <i /> {site.availability}
-            </span>
-          </div>
-          <HeroArt />
-          <div className="scope-stats">
-            {site.stats.map((s) => (
-              <span key={s.label}>
-                <b>{s.value}</b>
-                <small>{s.label}</small>
-              </span>
-            ))}
-          </div>
+          <Board3D signature={site.name} fallback={<HeroArt />} />
         </div>
         <Trace variant={0} />
       </section>
@@ -148,10 +136,10 @@ export default async function Home() {
         </CircuitSection>
       ) : null}
 
-      {/* ------------------------------------------------ idea lab */}
+      {/* ------------------------------------------------ contact */}
       <CircuitSection
         icon="idea"
-        kicker="Idea Lab"
+        kicker="Contact"
         title={<>Only an idea so far?</>}
         intro="You do not need a spec to start. Describe the problem in plain words and get an honest feasibility check, free."
         trace={2}
@@ -163,7 +151,7 @@ export default async function Home() {
             a rough budget range and the first step I would take.
           </p>
           <div className="hero-actions" style={{ marginTop: 28 }}>
-            <Link href="/idea-lab" className="btn">
+            <Link href="/contact" className="btn">
               Share your idea <Icon name="arrow" />
             </Link>
           </div>

@@ -18,6 +18,6 @@ export const faq = [
   },
   {
     q: 'What if I only have an idea, not a spec?',
-    a: 'That is what the Idea Lab is for. Describe the problem in plain language and I will tell you, free, whether it is feasible, roughly what it would cost and what the first step should be.',
+    a: 'That is what the contact page is for. Describe the problem in plain language and I will tell you, free, whether it is feasible, roughly what it would cost and what the first step should be.',
   },
 ];

@@ -300,7 +300,7 @@ export function Cta({
         <Link href="/estimate" className="btn btn--blue">
           Request an estimate <Icon name="arrow" />
         </Link>
-        <Link href="/idea-lab" className="btn btn--ghost">
+        <Link href="/contact" className="btn btn--ghost">
           Share an idea first <Icon name="arrow" />
         </Link>
         <div className="cta-contact">

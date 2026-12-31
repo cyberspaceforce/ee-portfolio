@@ -19,9 +19,6 @@ export function SiteFooter() {
           <div>
             <Brand />
             <p className="footer-about">{site.title}. {site.responseTime}.</p>
-            <p className="status" style={{ marginTop: 22 }}>
-              <i /> {site.availability}
-            </p>
           </div>
           <div>
             <h4>Services</h4>
@@ -37,7 +34,7 @@ export function SiteFooter() {
             <h4>Work with me</h4>
             <ul>
               <li><Link href="/estimate">Request an estimate</Link></li>
-              <li><Link href="/idea-lab">Idea Lab</Link></li>
+              <li><Link href="/contact">Contact</Link></li>
               <li><Link href="/case-studies">Case studies</Link></li>
               <li><Link href="/about">About</Link></li>
             </ul>

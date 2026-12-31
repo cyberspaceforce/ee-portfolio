@@ -2,7 +2,7 @@
 
 A portfolio and lead-generation site for an independent electrical engineer, built with Next.js 16 (App Router, Cache Components) and Supabase.
 
-Visitors can browse services and full case studies, request an estimate (a short one-page form with optional file uploads), or send an idea to the **Idea Lab** for a free feasibility check.
+Visitors can browse services and full case studies, request an estimate (a short one-page form with optional file uploads), or use the **Contact** page to share an idea and get a free feasibility check.
 
 ## Run it
 
@@ -25,7 +25,7 @@ The site runs straight away on the placeholder content in `src/content/`. Until 
 | `services`          | Services, deliverables, starting prices  | Read, published rows only |
 | `projects`          | Case studies, diagrams, results, quotes  | Read, published rows only |
 | `estimate_requests` | Estimate form submissions                | None (server writes)     |
-| `idea_submissions`  | Idea Lab submissions                     | None (server writes)     |
+| `idea_submissions`  | Contact page submissions                 | None (server writes)     |
 
 Form submissions are written by server actions with the service-role key, which never reaches the browser. Attachments are uploaded straight from the browser to the private bucket through short-lived signed upload URLs, so large drawings do not hit the host's request-size limit. Read submissions in the Supabase table editor; attachment paths are in the `attachments` column.
 
@@ -46,7 +46,7 @@ Each case study has a block diagram defined as data (`diagram.nodes` and `diagra
 
 ```
 src/app/                  routes: /, /services, /services/[slug], /case-studies, /case-studies/[slug],
-                          /estimate, /idea-lab, /about, sitemap, robots, 404
+                          /estimate, /contact, /about, sitemap, robots, 404
 src/app/actions.ts        server actions: validation, signed uploads, inserts
 src/components/           header, footer, section blocks, diagram, forms
 src/content/              placeholder content (fallback when Supabase is empty)

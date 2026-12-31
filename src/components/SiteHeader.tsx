@@ -10,7 +10,7 @@ export const NAV = [
   { href: '/services', label: 'Services' },
   { href: '/case-studies', label: 'Case studies' },
   { href: '/#process', label: 'Process' },
-  { href: '/idea-lab', label: 'Idea Lab' },
+  { href: '/contact', label: 'Contact' },
   { href: '/about', label: 'About' },
 ];
 

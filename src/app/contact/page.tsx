@@ -5,7 +5,7 @@ import { IdeaForm } from '@/components/IdeaForm';
 import { site } from '@/content/site';
 
 export const metadata: Metadata = {
-  title: 'Idea Lab: free feasibility check',
+  title: 'Contact: share an idea or a question',
   description: 'Have an idea for an electrical product or system but no spec? Describe it and get an honest, free feasibility check within two business days.',
 };
 
@@ -15,11 +15,11 @@ const HOW = [
   { n: '03', title: 'You get a straight answer', body: 'Feasible or not, a rough budget range, the biggest risk and the first step I would take. Free, with no obligation.' },
 ];
 
-export default function IdeaLabPage() {
+export default function ContactPage() {
   return (
     <div className="board">
       <PageHead
-        crumbs={[{ href: '/', label: 'Home' }, { label: 'Idea Lab' }]}
+        crumbs={[{ href: '/', label: 'Home' }, { label: 'Contact' }]}
         title="Got an idea? Let’s test it."
         lede="You do not need a specification, a drawing or a budget to start. Share the idea and get an honest engineer’s view on whether it can be built, and what it would take."
       />
